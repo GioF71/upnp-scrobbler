@@ -1,4 +1,5 @@
 import os
+
 import constants
 import dotenv
 import platformdirs
@@ -108,17 +109,15 @@ def find_subsonic_env_files() -> dict[str, list[str]]:
     files: list[str] = os.listdir(path)
     file: str
     for file in files:
-        if not os.path.isdir(os.path.join(path, file)):
-            # found a file, is it a valid subsonic env file?
-            if file.endswith(".env"):
-                splitted: list[str] = file.split(".")
-                # length must be exactly 3
-                if len(splitted) == 3:
-                    # key already exists?
-                    lst: list[str] = file_dict[splitted[0]] if splitted[0] in file_dict else None
-                    if not lst:
-                        lst = [file]
-                        file_dict[splitted[0]] = lst
-                    else:
-                        lst.append(file)
+        # found a file, is it a valid subsonic env file?
+        if not os.path.isdir(os.path.join(path, file)) and file.endswith(".env"):
+            splitted: list[str] = file.split(".")
+            # length must be exactly 3
+            if len(splitted) == 3:
+                # key already exists?
+                lst: list[str] | None = file_dict.get(splitted[0])
+                if not lst:
+                    file_dict[splitted[0]] = [file]
+                else:
+                    lst.append(file)
     return file_dict

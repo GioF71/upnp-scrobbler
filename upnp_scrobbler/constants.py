@@ -1,4 +1,5 @@
 from enum import Enum
+from typing import Any
 
 
 class SubsonicConfigFileType(Enum):
@@ -19,16 +20,16 @@ class Constants(Enum):
 
 class _ConfigParamData:
 
-    def __init__(self, key: list[str], default_value: any = None):
+    def __init__(self, key: list[str], default_value: Any = None):
         self.__key: list[str] = key
-        self.__default_value: any = default_value
+        self.__default_value: Any = default_value
 
     @property
     def key(self) -> list[str]:
         return self.__key
 
     @property
-    def default_value(self) -> any:
+    def default_value(self) -> Any:
         return self.__default_value
 
 

@@ -1,15 +1,19 @@
 import os
 
-from upnp_scrobbler.subsonic import get_song_id
-from upnp_scrobbler.subsonic import get_single_subsonic_config
-from upnp_scrobbler.subsonic import get_subsonic_config_keys
-from upnp_scrobbler.subsonic import ScrobblerSubsonicConfiguration as ScrobblerSubsonicConfig
-from upnp_scrobbler.subsonic_configuration import SubsonicConnectorConfiguration
 from subsonic_connector.connector import Connector
 from subsonic_connector.response import Response
 from subsonic_connector.song import Song
-from upnp_scrobbler.subsonic import find_song
 
+from upnp_scrobbler.subsonic import (
+    ScrobblerSubsonicConfiguration as ScrobblerSubsonicConfig,
+)
+from upnp_scrobbler.subsonic import (
+    find_song,
+    get_single_subsonic_config,
+    get_song_id,
+    get_subsonic_config_keys,
+)
+from upnp_scrobbler.subsonic_configuration import SubsonicConnectorConfiguration
 
 track_uri_upmpdcli: str = "http://192.168.1.173:49139/subsonic/track/version/1/trackId/tr-105133"
 track_uri_subsonic: str = os.getenv("TRACK_URI_SUBSONIC")
@@ -43,7 +47,7 @@ def test_scrobble_by_url(track_uri: str):
         res: Response[Song]
         try:
             res = cn.getSong(song_id=song_id)
-        except Exception as ex:
+        except Exception as ex:  # noqa: BLE001
             print(f"subsonic_key [{subsonic_key}] "
                   f"could not get song [{song_id}] "
                   f"due to [{type(ex)}] [{ex}]")
@@ -60,7 +64,7 @@ def test_scrobble_by_url(track_uri: str):
         # print(f"Scrobbled song [{song_id}]")
 
 
-def test_scrobble_by_match(match_title: str, match_artist: str, match_album: str = None):
+def test_scrobble_by_match(match_title: str, match_artist: str, match_album: str | None = None):
     subsonic_keys: list[str] = get_subsonic_config_keys()
     subsonic_key: str
     for subsonic_key in subsonic_keys:

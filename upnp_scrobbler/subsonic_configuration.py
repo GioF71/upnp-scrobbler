@@ -1,4 +1,6 @@
-from subsonic_connector.configuration import ConfigurationInterface as SubsonicConnectorConfigurationInterface
+from subsonic_connector.configuration import (
+    ConfigurationInterface as SubsonicConnectorConfigurationInterface,
+)
 
 
 class ScrobblerSubsonicConfiguration:

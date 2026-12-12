@@ -1,13 +1,12 @@
 import datetime
-import socket
 import re
-
+import socket
 
 _print = print
 
 
 def print(*args, **kw):
-    _print("[%s]" % (datetime.datetime.now()), *args, **kw)
+    _print(f"[{datetime.datetime.now()}]", *args, **kw)
 
 
 def duration_str_to_sec(duration: str) -> float:
@@ -35,7 +34,7 @@ def duration_str_to_sec(duration: str) -> float:
         left = by_dot[0]
         millis = by_dot[1]
     # print(f"duration_str_to_sec duration=[{duration}] -> left:[{left}] millis:[{millis}]...")
-    left_split: list[str] = left.split(":") if left else list()
+    left_split: list[str] = left.split(":") if left else []
     left_split_len: int = len(left_split)
     if left_split_len > 3:
         print(f"Left part [{left}] splitted by "":"" in {left_split_len} elements (more than 3)")
@@ -63,12 +62,10 @@ def is_true(v: str | bool | None) -> bool:
         return False
     if isinstance(v, bool):
         return bool(v)
-    if (v.lower() == "true"
-        or v == "1"
+    return (v.lower() == "true"
+            or v == "1"
             or v.lower() == "y"
-            or v.lower() == "yes"):
-        return True
-    return False
+            or v.lower() == "yes")
 
 
 def get_ip():
@@ -79,7 +76,7 @@ def get_ip():
         # doesn't even have to be reachable
         s.connect(('8.8.8.8', 1))
         current_ip = s.getsockname()[0]
-    except Exception:
+    except OSError:
         current_ip = '127.0.0.1'
     finally:
         s.close()
@@ -89,7 +86,7 @@ def get_ip():
 def to_alphanumeric(v: str):
     alpha_and_digits: str = "[^a-zA-Z0-9]+"
     clean: str = re.sub(alpha_and_digits, " ", v)
-    return " ".join(list(map(lambda x: x.strip(), clean.split(" "))))
+    return " ".join([x.strip() for x in clean.split(" ")])
 
 
 def joined_words(s: str) -> str:

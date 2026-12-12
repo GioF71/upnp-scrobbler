@@ -1,19 +1,18 @@
 import os
-import constants
+from urllib.parse import parse_qs, urlparse
+
 import config
-from util import is_true
-from util import joined_words_lower
-from subsonic_connector.song import Song as SubsonicSong
+import constants
+import dotenv
+from subsonic_configuration import (
+    ScrobblerSubsonicConfiguration,
+    SubsonicConnectorConfiguration,
+)
 from subsonic_connector.connector import Connector as SubsonicConnector
 from subsonic_connector.response import Response as SubsonicResponse
 from subsonic_connector.search_result import SearchResult as SubsonicSearchResult
-from subsonic_configuration import SubsonicConnectorConfiguration
-from subsonic_configuration import ScrobblerSubsonicConfiguration
-
-from urllib.parse import urlparse
-from urllib.parse import parse_qs
-from util import print
-import dotenv
+from subsonic_connector.song import Song as SubsonicSong
+from util import is_true, joined_words_lower, print
 
 
 def get_subsonic_config_key_count() -> int:
@@ -27,7 +26,7 @@ def get_subsonic_config_keys() -> list[str]:
 
 def get_single_subsonic_config(subsonic_key: str) -> ScrobblerSubsonicConfiguration:
     ssf_dict: dict[str, list[str]] = config.find_subsonic_env_files()
-    lst: list[str] = ssf_dict[subsonic_key] if subsonic_key in ssf_dict else None
+    lst: list[str] | None = ssf_dict.get(subsonic_key)
     if not lst:
         return None
     # build ScrobblerSubsonicConfiguration
@@ -106,7 +105,7 @@ def get_song_by_id(song_id: str, config: ScrobblerSubsonicConfiguration) -> Subs
     subsonic_song_res: SubsonicResponse[SubsonicSong] = None
     try:
         subsonic_song_res = cn.getSong(song_id=song_id)
-    except Exception as ex:
+    except Exception as ex:  # noqa: BLE001
         print(f"get_song_by_id subsonic_key [{config.subsonic_key}] "
               f"cannot get song_id [{song_id}] due to [{type(ex)}] [{ex}]")
     return subsonic_song_res.getObj() if subsonic_song_res and subsonic_song_res.isOk() else None
@@ -127,13 +126,13 @@ def get_song_id(uri: str, config: ScrobblerSubsonicConfiguration) -> str | None:
         # is server whitelisted?
         path: str = parsed_url.path
         splitted_path: list[str] = os.path.split(path) if path else []
-        if not len(splitted_path) == 2:
+        if len(splitted_path) != 2:
             # not an upmpdcli path
             # print(f"get_song_id uri: [{uri}] we expect 2 elements in path")
             return None
         left: str = splitted_path[0]
         right: str = splitted_path[1]
-        if not left == "/subsonic/track/version/1/trackId":
+        if left != "/subsonic/track/version/1/trackId":
             # print(f"get_song_id uri: [{uri}] is not an upmpdcli uri")
             return None
         return right
@@ -206,7 +205,7 @@ def get_artist_list(song: SubsonicSong) -> list[str]:
 
 
 def match_artist_using_splitter(song_artist_list: list[str], provided_artist: str, splitter: str) -> bool:
-    raw_splitted_artist: list[str] = list(map(lambda x: x.lower().strip(), provided_artist.split(splitter)))
+    raw_splitted_artist: list[str] = [x.lower().strip() for x in provided_artist.split(splitter)]
     # we have more than one artist
     if len(raw_splitted_artist) < 2:
         return False
@@ -230,7 +229,7 @@ def match_song_with_artist(song: SubsonicSong, artist: str) -> bool:
         # exact match
         return True
     # split artists
-    song_artist_list: list[str] = list(map(lambda x: joined_words_lower(x), get_artist_list(song)))
+    song_artist_list: list[str] = [joined_words_lower(x) for x in get_artist_list(song)]
     # is artist_words in any of song_artist_list?
     if artist_words in song_artist_list:
         # match, provided artist is in the list of artists from the song
@@ -238,16 +237,14 @@ def match_song_with_artist(song: SubsonicSong, artist: str) -> bool:
     # no match yet, try splitting
     if match_artist_using_splitter(song_artist_list=song_artist_list, provided_artist=artist, splitter="/"):
         return True
-    if match_artist_using_splitter(song_artist_list=song_artist_list, provided_artist=artist, splitter=","):
-        return True
-    return False
+    return match_artist_using_splitter(song_artist_list=song_artist_list, provided_artist=artist, splitter=",")
 
 
 def find_song(
         config: ScrobblerSubsonicConfiguration,
         song_title: str,
         song_artist: str,
-        song_album: str = None,
+        song_album: str | None = None,
         initial_search_size: int = 10,
         next_search_size: int = 50,
         max_search_size: int = 310) -> SubsonicSong:

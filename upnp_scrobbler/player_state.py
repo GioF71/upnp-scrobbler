@@ -1,4 +1,5 @@
 from enum import Enum
+
 from util import print
 
 
@@ -12,7 +13,7 @@ class PlayerState(Enum):
 
 
 def get_player_state(transport_state: str) -> PlayerState:
-    for _, member in PlayerState.__members__.items():
+    for member in PlayerState.__members__.values():
         if transport_state == member.value:
             # print(f"get_player_state {transport_state} -> {member.value}")
             return member

@@ -1,47 +1,47 @@
 #!/usr/bin/python3
-# -*- coding: utf-8 -*-
 # pylint: disable=invalid-name
 
 import asyncio
-import json
-import time
-import xmltodict
-import os
 import datetime
-import pylast
-import webbrowser
+import json
+import os
 import random
 import string
-
-from typing import Optional, Sequence, Callable
-
-from async_upnp_client.aiohttp import AiohttpNotifyServer, AiohttpRequester
-from async_upnp_client.client import UpnpDevice, UpnpService, UpnpStateVariable, UpnpRequester
-from async_upnp_client.client_factory import UpnpFactory
-from async_upnp_client.exceptions import UpnpResponseError, UpnpConnectionError
-from async_upnp_client.profiles.dlna import dlna_handle_notify_last_change
-from async_upnp_client.utils import get_local_ip
-from async_upnp_client.const import DeviceInfo
-
-from song import Song, copy_song, same_song
-from player_state import PlayerState, get_player_state
-from util import duration_str_to_sec
-from util import get_ip
-
-from event_name import EventName
+import time
+import webbrowser
+from collections.abc import Callable, Sequence
 
 import config
 import constants
+import pylast
 import scanner
-from subsonic import ScrobblerSubsonicConfiguration
-from subsonic import get_song_id as get_subsonic_song_id
-from subsonic import get_song_by_id as get_subsonic_song_by_id
-from subsonic import scrobble_song as scrobble_subsonic_song
-from subsonic import get_subsonic_config_keys
-from subsonic import get_single_subsonic_config
+import xmltodict
+from async_upnp_client.aiohttp import AiohttpNotifyServer, AiohttpRequester
+from async_upnp_client.client import (
+    UpnpDevice,
+    UpnpRequester,
+    UpnpService,
+    UpnpStateVariable,
+)
+from async_upnp_client.client_factory import UpnpFactory
+from async_upnp_client.const import DeviceInfo
+from async_upnp_client.exceptions import UpnpConnectionError, UpnpResponseError
+from async_upnp_client.profiles.dlna import dlna_handle_notify_last_change
+from async_upnp_client.utils import get_local_ip
+from event_name import EventName
+from player_state import PlayerState, get_player_state
+from song import Song, copy_song, same_song
+from subsonic import (
+    ScrobblerSubsonicConfiguration,
+    get_single_subsonic_config,
+    get_subsonic_config_keys,
+)
 from subsonic import find_song as find_subsonic_song
+from subsonic import get_song_by_id as get_subsonic_song_by_id
+from subsonic import get_song_id as get_subsonic_song_id
+from subsonic import scrobble_song as scrobble_subsonic_song
 from subsonic_connector.song import Song as SubsonicSong
-from util import print
+from util import duration_str_to_sec, get_ip, print
 
 key_title: str = "dc:title"
 key_subtitle: str = "dc:subtitle"
@@ -70,7 +70,7 @@ async def create_device(description_url: str) -> UpnpDevice:
 
 def service_from_device(
         device: UpnpDevice,
-        service_name: str) -> Optional[UpnpService]:
+        service_name: str) -> UpnpService | None:
     """Get UpnpService from UpnpDevice by name or part or abbreviation."""
     for service in device.all_services:
         part = service.service_id.split(":")[-1]
@@ -232,11 +232,12 @@ def create_last_fm_network_session_key(
                 else:
                     print(f"LAST.fm authorization failed [{type(ex)}] id [{ex.get_id()}] [{ex}]")
                 time.sleep(1)
-            except Exception as genericEx:
+            except Exception as genericEx:  # noqa: BLE001
                 print(f"LAST.fm authorization failed (generic exception) [{type(genericEx)}] [{genericEx}]")
                 time.sleep(1)
     else:
-        session_key = open(session_key_file_name).read()
+        with open(session_key_file_name) as session_key_file:
+            session_key = session_key_file.read()
     network.session_key = session_key
     return network
 
@@ -245,10 +246,10 @@ def create_last_fm_network_legacy(
         last_fm_key: str,
         last_fm_secret: str,
         last_fm_username: str,
-        last_fm_password_hash: str = None,
-        last_fm_password: str = None) -> pylast.LastFMNetwork:
+        last_fm_password_hash: str | None = None,
+        last_fm_password: str | None = None) -> pylast.LastFMNetwork:
     if not last_fm_password_hash and not last_fm_password:
-        raise Exception("One between last_fm_password_hash and last_fm_password must be provided")
+        raise ValueError("One between last_fm_password_hash and last_fm_password must be provided")
     if not last_fm_password_hash:
         # try cleartext, not recommended
         last_fm_password_hash = pylast.md5(last_fm_password)
@@ -340,13 +341,12 @@ def subsonic_scrobble(current_song: Song, submission: bool = True) -> int:
                   f"cannot get a song for song_id [{subsonic_song_id}] -> "
                   f"might belong to a different server")
         # if we have loaded the song we need the title to match, otherwise we reset subsonic_song
-        if subsonic_song:
-            if not subsonic_song.getTitle().lower() == current_song.title.lower():
-                print(f"subsonic_scrobble found song [{subsonic_song.getId()}] on [{subsonic_key}] but "
-                      f"song title [{subsonic_song.getTitle()}] "
-                      f"does not match [{current_song.title}] "
-                      "the song might belong to a different server")
-                subsonic_song = None
+        if subsonic_song and subsonic_song.getTitle().lower() != current_song.title.lower():
+            print(f"subsonic_scrobble found song [{subsonic_song.getId()}] on [{subsonic_key}] but "
+                  f"song title [{subsonic_song.getTitle()}] "
+                  f"does not match [{current_song.title}] "
+                  "the song might belong to a different server")
+            subsonic_song = None
         # if we didn't find the song yet and this is a submission,
         # we can try and see if the song is available on the server
         if not subsonic_song and (submission and config.allow_match):
@@ -386,12 +386,12 @@ def get_first_artist(artist: str) -> str:
     return artist_list[0] if artist_list and len(artist_list) > 0 else None
 
 
-def metadata_to_new_current_song(items: dict[str, any], track_uri: str = None) -> Song:
+def metadata_to_new_current_song(items: dict[str, any], track_uri: str | None = None) -> Song:
     current_song: Song = Song()
-    current_song.title = items[key_title] if key_title in items else None
-    current_song.subtitle = items[key_subtitle] if key_subtitle in items else None
-    current_song.album = items[key_album] if key_album in items else None
-    current_song.artist = items[key_artist] if key_artist in items else None
+    current_song.title = items.get(key_title)
+    current_song.subtitle = items.get(key_subtitle)
+    current_song.album = items.get(key_album)
+    current_song.artist = items.get(key_artist)
     duration_str: str = (items[key_duration[0]][key_duration[1]]
                          if key_duration[0] in items and key_duration[1] in items[key_duration[0]]
                          else None)
@@ -437,15 +437,15 @@ def get_items(event_name: str, event_value: any) -> any:
     parsed: dict[str, any]
     try:
         parsed = xmltodict.parse(event_value)
-    except Exception as ex:
+    except Exception as ex:  # noqa: BLE001
         print(f"get_items parse failed due to [{type(ex)}] [{ex}]")
         return None
-    didl_lite = parsed[item_path[0]] if item_path[0] in parsed else dict()
-    p_items = didl_lite[item_path[1]] if item_path[1] in didl_lite else None
+    didl_lite = parsed.get(item_path[0]) or {}
+    p_items = didl_lite.get(item_path[1])
     if p_items is None:
         msg: str = f"get_items event [{event_name}] -> no data."
         print(msg)
-        raise Exception(msg)
+        raise ValueError(msg)
     if config.get_dump_upnp_data():
         # Print the entire mess
         print(f"get_items event_name [{event_name}] data:[{json.dumps(p_items, indent=4)}]")
@@ -460,14 +460,13 @@ def get_player_state_from_transport_state(sv_dict: dict[str, any]) -> PlayerStat
 
 
 def service_variables_by_name(service_variables: Sequence[UpnpStateVariable]) -> dict[str, UpnpStateVariable]:
-    result: dict[str, UpnpStateVariable] = dict()
+    result: dict[str, UpnpStateVariable] = {}
     for sv in service_variables:
         result[sv.name] = sv.value
     return result
 
 
 def get_new_metadata(sv_dict: dict[str, any]) -> Song:
-    global g_current_song
     has_current_track_meta_data: bool = EventName.CURRENT_TRACK_META_DATA.value in sv_dict
     has_av_transport_uri_meta_data: bool = EventName.AV_TRANSPORT_URI_META_DATA.value in sv_dict
     # get metadata
@@ -554,24 +553,22 @@ def on_valid_avtransport_event(
         service: UpnpService,
         service_variables: Sequence[UpnpStateVariable]) -> None:
     global g_player_state
-    global g_items
     global g_current_song
     global g_previous_song
-    global g_last_scrobbled
     event_id_length: int = 8
     event_id = ''.join(random.choices(string.ascii_letters + string.digits, k=event_id_length))
     sv_dict: dict[str, any] = service_variables_by_name(service_variables)
     print(f"on_valid_avtransport_event [{event_id}] keys [{sv_dict.keys()}]")
     # ignore some events ...
-    if (EventName.NEXT_AV_TRANSPORT_URI.value in sv_dict.keys() and
-        EventName.NEXT_AV_TRANSPORT_URI_META_DATA.value in sv_dict.keys() and
-            len(sv_dict.keys()) == 2):
+    if (EventName.NEXT_AV_TRANSPORT_URI.value in sv_dict and
+        EventName.NEXT_AV_TRANSPORT_URI_META_DATA.value in sv_dict and
+            len(sv_dict) == 2):
         # print(f"on_valid_avtransport_event keys [{sv_dict.keys()}]")
         return
-    if (EventName.LAST_CHANGE.value in sv_dict.keys() and len(sv_dict.keys()) == 1):
+    if (EventName.LAST_CHANGE.value in sv_dict and len(sv_dict) == 1):
         # print(f"on_valid_avtransport_event keys [{sv_dict.keys()}]")
         return
-    if (EventName.CURRENT_TRACK_DURATION.value in sv_dict.keys() and len(sv_dict.keys()) == 1):
+    if (EventName.CURRENT_TRACK_DURATION.value in sv_dict and len(sv_dict) == 1):
         # print(f"on_valid_avtransport_event keys [{sv_dict.keys()}] -> "
         #       f"[{sv_dict[EventName.CURRENT_TRACK_DURATION.value]}] -> "
         #       f"[{duration_str_to_sec(sv_dict[EventName.CURRENT_TRACK_DURATION.value])}]")
@@ -593,13 +590,9 @@ def on_valid_avtransport_event(
           f"-> playback just started [{playback_just_stated}], "
           f"was playing [{was_playing}]")
     # get current track uri
-    track_uri: str = (sv_dict[EventName.CURRENT_TRACK_URI.value]
-                      if EventName.CURRENT_TRACK_URI.value in sv_dict
-                      else None)
+    track_uri: str = sv_dict.get(EventName.CURRENT_TRACK_URI.value)
     # get av transport uri
-    av_transport_uri: str = (sv_dict[EventName.AV_TRANSPORT_URI.value]
-                             if EventName.AV_TRANSPORT_URI.value in sv_dict
-                             else None)
+    av_transport_uri: str = sv_dict.get(EventName.AV_TRANSPORT_URI.value)
     print(f"on_valid_avtransport_event [{event_id}] track_uri [{track_uri}] "
           f"av_transport_uri [{av_transport_uri}]")
     # get metadata
@@ -665,15 +658,16 @@ def on_valid_avtransport_event(
                   f"while handling [{PlayerState.PLAYING.value}] ...")
             todo_scrobble = True
             song_to_be_scrobbled = copy_song(g_previous_song)
-    elif PlayerState.STOPPED.value == g_player_state.value:
-        if not todo_scrobble and g_current_song is not None:
-            # as it is now stopped, we can scrobble only if it "was playing"
-            if was_playing:
-                print(f"on_valid_avtransport_event [{event_id}] "
-                      f"arming scrobble of current song [{song_to_string(g_current_song)}] "
-                      f"because of the {PlayerState.STOPPED.value} state ...")
-                todo_scrobble = True
-                song_to_be_scrobbled = copy_song(g_current_song)
+    elif (PlayerState.STOPPED.value == g_player_state.value
+          and not todo_scrobble
+          and g_current_song is not None
+          and was_playing):
+        # as it is now stopped, we can scrobble only if it "was playing"
+        print(f"on_valid_avtransport_event [{event_id}] "
+              f"arming scrobble of current song [{song_to_string(g_current_song)}] "
+              f"because of the {PlayerState.STOPPED.value} state ...")
+        todo_scrobble = True
+        song_to_be_scrobbled = copy_song(g_current_song)
     # Execute armed actions
     if todo_update_now_playing:
         if song_to_be_notified:
@@ -743,8 +737,9 @@ def on_avtransport_event(
         print(f"on_avtransport_event Keys in event [{sv_dict.keys()}]")
     if config.get_dump_event_key_values():
         event_key: str
-        for event_key in sv_dict.keys():
-            print(f"Event Key [{event_key}] -> [{sv_dict[event_key]}]")
+        event_value: any
+        for event_key, event_value in sv_dict.items():
+            print(f"Event Key [{event_key}] -> [{event_value}]")
     if config.get_dump_upnp_data():
         print(f"on_avtransport_event service_variables [{service_variables}]")
     # special handling for DLNA LastChange state variable
@@ -777,7 +772,7 @@ async def subscribe(description_url: str, subscription_list: list[Subscription])
             if firstException is None:
                 print(f"subscribe exception [{type(ex)}] [{ex}]")
                 firstException = ex
-            time.sleep(5)
+            await asyncio.sleep(5)
     # start notify server/event handler
     print(f"Device url [{device.device_url}]")
     print(f"Device type [{device.device_type}]")
@@ -841,7 +836,7 @@ async def async_main() -> None:
     if not (cfg_device_url or cfg_device_udn or cfg_device_name):
         # misconfiguration
         print("Please specify one among DEVICE_URL, DEVICE_UDN or DEVICE_NAME!")
-        return None
+        return
     while True:
         print(f"Current timeout is [{device_timeout_sec}] second(s)")
         device_url: str = None
@@ -887,7 +882,7 @@ async def async_main() -> None:
                 await subscribe(
                     description_url=device_url,
                     subscription_list=subscription_list)
-            except Exception as ex:
+            except Exception as ex:  # noqa: BLE001
                 print(f"An error occurred [{type(ex)}] [{ex}], retrying ...")
 
 
