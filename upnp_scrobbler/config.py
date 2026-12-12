@@ -27,6 +27,18 @@ def is_last_fm_configured() -> bool:
     return last_fm_key is not None and last_fm_secret is not None
 
 
+def is_listenbrainz_configured() -> bool:
+    return get_listenbrainz_token() is not None
+
+
+def get_listenbrainz_token() -> str:
+    return get_config(constants.ConfigParam.LISTENBRAINZ_USER_TOKEN)
+
+
+def get_listenbrainz_api_url() -> str:
+    return get_config(constants.ConfigParam.LISTENBRAINZ_API_URL)
+
+
 def get_bool_config(env_key: str, default_value: bool) -> bool:
     cfg: str = os.getenv(env_key)
     if not cfg: return default_value
@@ -77,6 +89,10 @@ def get_config_section_dir(config_subdir: str) -> str:
 
 def get_lastfm_config_dir() -> str:
     return get_config_section_dir(constants.Constants.LAST_FM_CONFIG_DIR_NAME.value)
+
+
+def get_listenbrainz_config_dir() -> str:
+    return get_config_section_dir(constants.Constants.LISTENBRAINZ_CONFIG_DIR_NAME.value)
 
 
 def get_subsonic_config_dir() -> str:

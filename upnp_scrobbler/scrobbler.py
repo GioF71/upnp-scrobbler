@@ -13,6 +13,7 @@ from collections.abc import Callable, Sequence
 
 import config
 import constants
+import listenbrainz
 import pylast
 import scanner
 import xmltodict
@@ -139,18 +140,26 @@ def execute_scrobble(current_song: Song) -> bool:
               f"over_half [{over_half}]")
         scrobble_provider_count: int = 0
         if config.is_last_fm_configured():
-            last_fm_scrobble(
-                current_song=current_song)
-            scrobble_provider_count += 1
+            if last_fm_scrobble(current_song=current_song):
+                scrobble_provider_count += 1
         else:
             print("execute_scrobble not scrobbling to LAST.fm because it is not configured")
+        if config.is_listenbrainz_configured():
+            if listenbrainz_scrobble(current_song=current_song):
+                scrobble_provider_count += 1
+        else:
+            print("execute_scrobble not scrobbling to ListenBrainz because it is not configured")
         ss_cnt: int = subsonic_scrobble(
             current_song=current_song,
             submission=True)
         scrobble_provider_count += ss_cnt
-        print(f"Scrobble success (provider count=[{scrobble_provider_count}]) "
+        if scrobble_provider_count > 0:
+            print(f"Scrobble success (provider count=[{scrobble_provider_count}]) "
+                  f"for [{song_to_short_string(current_song)}]")
+            return True
+        print(f"Scrobble failed (no provider accepted the scrobble) "
               f"for [{song_to_short_string(current_song)}]")
-        return True
+        return False
     else:
         print(f"execute_scrobble cannot scrobble [{current_song.title}] "
               f"from [{current_song.album}] "
@@ -266,6 +275,10 @@ def do_update_now_playing(current_song: Song):
         last_fm_now_playing(current_song)
     else:
         print("do_update_now_playing not updating now playing on LAST.fm because it not configured")
+    if config.is_listenbrainz_configured():
+        listenbrainz_now_playing(current_song)
+    else:
+        print("do_update_now_playing not updating now playing on ListenBrainz because it is not configured")
     subsonic_scrobble(
         current_song=current_song,
         submission=False)
@@ -275,34 +288,79 @@ def last_fm_now_playing(current_song: Song):
     if not config.is_last_fm_configured():
         print("last_fm_now_playing cannot update now playing on LAST.fm because it is not configured")
         return
-    network: pylast.LastFMNetwork = create_last_fm_network()
-    artist: str = get_first_artist(current_song.artist)
+    try:
+        network: pylast.LastFMNetwork = create_last_fm_network()
+        artist: str = get_first_artist(current_song.artist)
+        duration: int = int(current_song.duration) if current_song.duration else None
+        print(f"last_fm_now_playing for [{current_song.title}] "
+              f"from [{current_song.album}] "
+              f"by [{artist}] "
+              f"[{duration}] sec ...")
+        network.update_now_playing(
+            artist=artist,
+            title=current_song.title,
+            album=current_song.album,
+            duration=duration)
+    except Exception as ex:  # noqa: BLE001
+        print(f"last_fm_now_playing failed due to [{type(ex)}] [{ex}]")
+
+
+def listenbrainz_now_playing(current_song: Song) -> bool:
+    if not config.is_listenbrainz_configured():
+        print("listenbrainz_now_playing cannot update now playing because ListenBrainz is not configured")
+        return False
     duration: int = int(current_song.duration) if current_song.duration else None
-    print(f"last_fm_now_playing for [{current_song.title}] "
+    print(f"listenbrainz_now_playing for [{current_song.title}] "
           f"from [{current_song.album}] "
-          f"by [{artist}] "
+          f"by [{current_song.artist}] "
           f"[{duration}] sec ...")
-    network.update_now_playing(
-        artist=artist,
+    return listenbrainz.submit_now_playing(
+        artist=current_song.artist,
         title=current_song.title,
         album=current_song.album,
         duration=duration)
 
 
-def last_fm_scrobble(current_song: Song):
+def last_fm_scrobble(current_song: Song) -> bool:
     if not config.is_last_fm_configured():
         print("last_fm_scrobble: cannot scrobble because LAST.fm is not configured")
-        return
-    network: pylast.LastFMNetwork = create_last_fm_network()
-    unix_timestamp: int = int(time.mktime(datetime.datetime.now().timetuple()))
-    artist: str = get_first_artist(current_song.artist)
+        return False
+    try:
+        network: pylast.LastFMNetwork = create_last_fm_network()
+        unix_timestamp: int = int(time.mktime(datetime.datetime.now().timetuple()))
+        artist: str = get_first_artist(current_song.artist)
+        duration: int = int(current_song.duration) if current_song.duration else None
+        print(f"last_fm_scrobble for [{current_song.title}] "
+              f"from [{current_song.album}] "
+              f"by [{artist}] "
+              f"[{duration}] sec ...")
+        network.scrobble(
+            artist=artist,
+            title=current_song.title,
+            album=current_song.album,
+            duration=duration,
+            timestamp=unix_timestamp)
+        return True
+    except Exception as ex:  # noqa: BLE001
+        print(f"last_fm_scrobble failed due to [{type(ex)}] [{ex}]")
+        return False
+
+
+def listenbrainz_scrobble(current_song: Song) -> bool:
+    if not config.is_listenbrainz_configured():
+        print("listenbrainz_scrobble: cannot scrobble because ListenBrainz is not configured")
+        return False
+    # ListenBrainz expects listened_at to be the playback start time
+    unix_timestamp: int = (int(current_song.playback_start)
+                           if current_song.playback_start
+                           else int(time.time()))
     duration: int = int(current_song.duration) if current_song.duration else None
-    print(f"last_fm_scrobble for [{current_song.title}] "
+    print(f"listenbrainz_scrobble for [{current_song.title}] "
           f"from [{current_song.album}] "
-          f"by [{artist}] "
-          f"[{duration}] sec ...")
-    network.scrobble(
-        artist=artist,
+          f"by [{current_song.artist}] "
+          f"[{duration}] sec, listened_at [{unix_timestamp}] ...")
+    return listenbrainz.submit_scrobble(
+        artist=current_song.artist,
         title=current_song.title,
         album=current_song.album,
         duration=duration,
@@ -890,6 +948,9 @@ def main() -> None:
     last_fm_config_dir: str = config.get_lastfm_config_dir()
     if os.path.exists(os.path.join(last_fm_config_dir, constants.Constants.LAST_FM_CONFIG.value)):
         config.load_env_file(os.path.join(last_fm_config_dir, constants.Constants.LAST_FM_CONFIG.value))
+    listenbrainz_config_dir: str = config.get_listenbrainz_config_dir()
+    if os.path.exists(os.path.join(listenbrainz_config_dir, constants.Constants.LISTENBRAINZ_CONFIG.value)):
+        config.load_env_file(os.path.join(listenbrainz_config_dir, constants.Constants.LISTENBRAINZ_CONFIG.value))
     subsonic_config_files: dict[str, list[str]] = config.find_subsonic_env_files()
     print(f"subsonic config files: {subsonic_config_files}")
     subsonic_config_dir: str = config.get_subsonic_config_dir()
@@ -904,6 +965,11 @@ def main() -> None:
         create_last_fm_network()
     else:
         print("LAST.fm is not configured.")
+    if config.is_listenbrainz_configured():
+        print(f"ListenBrainz API URL: [{listenbrainz.get_api_url()}]")
+        listenbrainz.validate_token()
+    else:
+        print("ListenBrainz is not configured.")
     host_ip: str = get_ip()
     print(f"Running on [{host_ip}]")
     print(f"Now Playing enabled: [{config.get_enable_now_playing()}]")
