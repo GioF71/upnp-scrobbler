@@ -1,4 +1,5 @@
 import os
+
 import constants
 import dotenv
 import platformdirs
@@ -24,6 +25,18 @@ def is_last_fm_configured() -> bool:
     last_fm_key: str = os.getenv("LAST_FM_API_KEY")
     last_fm_secret: str = os.getenv("LAST_FM_SHARED_SECRET")
     return last_fm_key is not None and last_fm_secret is not None
+
+
+def is_listenbrainz_configured() -> bool:
+    return get_listenbrainz_token() is not None
+
+
+def get_listenbrainz_token() -> str:
+    return get_config(constants.ConfigParam.LISTENBRAINZ_USER_TOKEN)
+
+
+def get_listenbrainz_api_url() -> str:
+    return get_config(constants.ConfigParam.LISTENBRAINZ_API_URL)
 
 
 def get_bool_config(env_key: str, default_value: bool) -> bool:
@@ -78,6 +91,10 @@ def get_lastfm_config_dir() -> str:
     return get_config_section_dir(constants.Constants.LAST_FM_CONFIG_DIR_NAME.value)
 
 
+def get_listenbrainz_config_dir() -> str:
+    return get_config_section_dir(constants.Constants.LISTENBRAINZ_CONFIG_DIR_NAME.value)
+
+
 def get_subsonic_config_dir() -> str:
     return get_config_section_dir(constants.Constants.SUBSONIC_CONFIG_DIR_NAME.value)
 
@@ -108,17 +125,15 @@ def find_subsonic_env_files() -> dict[str, list[str]]:
     files: list[str] = os.listdir(path)
     file: str
     for file in files:
-        if not os.path.isdir(os.path.join(path, file)):
-            # found a file, is it a valid subsonic env file?
-            if file.endswith(".env"):
-                splitted: list[str] = file.split(".")
-                # length must be exactly 3
-                if len(splitted) == 3:
-                    # key already exists?
-                    lst: list[str] = file_dict[splitted[0]] if splitted[0] in file_dict else None
-                    if not lst:
-                        lst = [file]
-                        file_dict[splitted[0]] = lst
-                    else:
-                        lst.append(file)
+        # found a file, is it a valid subsonic env file?
+        if not os.path.isdir(os.path.join(path, file)) and file.endswith(".env"):
+            splitted: list[str] = file.split(".")
+            # length must be exactly 3
+            if len(splitted) == 3:
+                # key already exists?
+                lst: list[str] | None = file_dict.get(splitted[0])
+                if not lst:
+                    file_dict[splitted[0]] = [file]
+                else:
+                    lst.append(file)
     return file_dict

@@ -1,9 +1,9 @@
 import asyncio
-# import sys
 
+# import sys
 from async_upnp_client.aiohttp import AiohttpRequester
-from async_upnp_client.client_factory import UpnpFactory
 from async_upnp_client.client import UpnpDevice
+from async_upnp_client.client_factory import UpnpFactory
 from async_upnp_client.profiles.dlna import DmrDevice
 from async_upnp_client.utils import CaseInsensitiveDict
 from util import print
@@ -23,7 +23,7 @@ async def discover(timeout: int, source=("0.0.0.0", 0), dump_discovery: bool = F
     discoveries: set[CaseInsensitiveDict] = await discover_dmr_devices(source=("0.0.0.0", 0), timeout=timeout)
     discovery: CaseInsensitiveDict
     for discovery in discoveries if discoveries else set():
-        location: str = discovery["location"] if "location" in discovery else None
+        location: str = discovery.get("location", None)
         print(f"Discovery found device at: [{location}] ...")
         if dump_discovery:
             await show_discovery(discovery)
@@ -38,7 +38,7 @@ async def show_discoveries(discoveries: set[CaseInsensitiveDict]):
 
 
 async def show_discovery(d: CaseInsensitiveDict):
-    location: str = d["location"] if "location" in d else None
+    location: str = d.get("location", None)
     if location:
         requester = AiohttpRequester()
         factory = UpnpFactory(requester)
@@ -55,11 +55,11 @@ async def show_discovery(d: CaseInsensitiveDict):
 
 async def get_device_url_by_name(device_name: str, timeout: int) -> list[str]:
     discoveries: set[CaseInsensitiveDict] = await discover(timeout=timeout)
-    by_name: dict[str, list] = dict()
+    by_name: dict[str, list] = {}
     current: CaseInsensitiveDict
     for current in discoveries if discoveries else set():
         # get location
-        location: str = current["location"] if "location" in current else None
+        location: str = current.get("location", None)
         if not location:
             continue
         # extract name
@@ -81,16 +81,16 @@ async def get_device_url_by_name(device_name: str, timeout: int) -> list[str]:
                     by_name[fn] = device_list
                 print(f"Adding location [{location}] for friendly_name [{fn}] -> ([{device.udn}])")
                 device_list.append(location)
-    return by_name[device_name] if device_name in by_name else []
+    return by_name.get(device_name, [])
 
 
 async def get_device_url_by_udn(device_udn: str, timeout: int) -> list[str]:
     discoveries: set[CaseInsensitiveDict] = await discover(timeout=timeout)
-    by_name: dict[str, list] = dict()
+    by_name: dict[str, list] = {}
     current: CaseInsensitiveDict
     for current in discoveries if discoveries else set():
         # get location
-        location: str = current["location"] if "location" in current else None
+        location: str = current.get("location", None)
         if not location:
             continue
         # extract name
@@ -112,7 +112,7 @@ async def get_device_url_by_udn(device_udn: str, timeout: int) -> list[str]:
                     by_name[device_udn] = device_list
                 print(f"Adding location [{location}] for udn [{device_udn}] -> [{device.friendly_name}]")
                 device_list.append(location)
-    return by_name[device_udn] if device_udn in by_name else []
+    return by_name.get(device_udn, [])
 
 
 if __name__ == "__main__":
