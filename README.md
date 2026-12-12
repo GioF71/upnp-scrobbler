@@ -202,6 +202,7 @@ Start the container with the following:
 
 DATE|DESCRIPTION
 :---|:---
+2026-12-12|Bump async-upnp-client to `0.49.1` (fixes CVE-2026-75515 and malformed-description DoS), Python 3.11+ is now required
 2026-12-12|Add support for [ListenBrainz](https://listenbrainz.org/); LAST.fm, ListenBrainz and subsonic can be enabled independently or together
 2026-10-21|Bumped to python 3.15, thanks to [@theikid](https://github.com/theikid), see [#35](https://github.com/GioF71/upnp-scrobbler/issues/35)
 2026-10-20|Misc security updates
